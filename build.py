@@ -15,6 +15,8 @@ STORE = "https://payhip.com/SwiftDesignStore"
 BLOG = "https://smarthomeinteriorsguide.blogspot.com/"
 GSC_FILE = os.environ.get("GSC_FILE", "")
 TODAY = datetime.date.today().isoformat()
+ARTICLES = json.load(open("articles.json")) if os.path.exists("articles.json") else []
+ARTICLES.sort(key=lambda a: a["date"], reverse=True)
 
 PHOTOS = [  # (file, alt, caption)
     ("vanity-marble.jpg", "Double vanity with marble-look stone and backlit mirror in a renovated bathroom", "Bathroom renovation: double vanity and stone cladding"),
@@ -112,12 +114,13 @@ form.quote{display:grid;gap:14px;max-width:640px}form.quote label{font-weight:60
 .promo{border:2px solid var(--acc);border-radius:12px;padding:22px;background:#f0fdfa}
 footer{background:#0e1b20;color:#b7c4c8;padding:40px 0 90px;font-size:14px}footer a{color:#e5eef0}footer .cols{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .float-wa{position:fixed;right:18px;bottom:18px;background:#1fa855;color:#fff;border-radius:50px;padding:13px 18px;font-weight:700;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:20}
+.article h2{font-size:24px;margin:28px 0 8px}.article h3{font-size:19px;margin:22px 0 6px}.article table{border-collapse:collapse;width:100%;margin:12px 0}.article td,.article th{border:1px solid var(--line);padding:8px;text-align:left}.article th{background:var(--bg)}
 .crumbs{font-size:14px;color:var(--mut);padding:14px 20px 0}.crumbs a{color:var(--mut)}
 @media(max-width:720px){.nav nav a:not(.btn){display:none}.hero{padding:44px 0}section{padding:40px 0}}
 """
 
 def head(title, desc, path, extra_ld=None):
-    url = BASE + "/" + ("" if path == "index.html" else path)
+    url = BASE + "/" + ("" if path == "index.html" else path.replace("index.html", ""))
     ld = [{
         "@context": "https://schema.org", "@type": "HomeAndConstructionBusiness", "name": BIZ,
         "url": BASE + "/", "telephone": PHONE, "image": BASE + "/assets/og-image.jpg",
@@ -138,7 +141,7 @@ def head(title, desc, path, extra_ld=None):
 <script type="application/ld+json">{ldjson}</script>
 </head><body>
 <header><div class="wrap nav"><a class="logo" href="{BASE}/">Swift International<small>Design Services · Dubai &amp; Abu Dhabi</small></a>
-<nav><a href="{BASE}/services/renovation-fit-out.html">Renovation</a><a href="{BASE}/services/building-maintenance.html">Maintenance</a><a href="{BASE}/services/inspection-snagging.html">Snagging</a><a href="{BASE}/projects.html">Projects</a><a class="btn" href="{BASE}/quote.html">Get a quote</a></nav></div></header>
+<nav><a href="{BASE}/services/renovation-fit-out.html">Renovation</a><a href="{BASE}/services/building-maintenance.html">Maintenance</a><a href="{BASE}/services/inspection-snagging.html">Snagging</a><a href="{BASE}/projects.html">Projects</a><a href="{BASE}/guides/">Guides</a><a class="btn" href="{BASE}/quote.html">Get a quote</a></nav></div></header>
 """
 
 def foot():
@@ -179,6 +182,11 @@ def hero(h1, p, ctas):
 def crumbs(name):
     return f'<div class="wrap crumbs"><a href="{BASE}/">Home</a> › {name}</div>'
 
+def latest_guides():
+    if not ARTICLES: return ""
+    cards = "".join(f'<div class="card"><h3><a href="{BASE}/guides/{a["slug"]}.html" style="color:inherit;text-decoration:none">{escape(a["title"])}</a></h3><p>{escape(a["desc"])}</p><a href="{BASE}/guides/{a["slug"]}.html">Read the guide →</a></div>' for a in ARTICLES[:3])
+    return f'<section><div class="wrap"><h2>Renovation guides</h2><p class="lead">Practical advice for homeowners and landlords in Dubai and Abu Dhabi.</p><div class="grid">{cards}</div><p style="margin-top:18px"><a href="{BASE}/guides/">All guides →</a></p></div></section>'
+
 pages = {}
 
 pages["index.html"] = head("Renovation, Maintenance & Snagging in Dubai and Abu Dhabi | Swift International",
@@ -196,7 +204,7 @@ pages["index.html"] = head("Renovation, Maintenance & Snagging in Dubai and Abu 
 <div class="card"><h3>Clear quotations</h3><p>You get the scope, materials and timeline in writing before work starts, so there are no surprises.</p></div>
 <div class="card"><h3>Finished properly</h3><p>Every job ends with our own snag check, so small defects are fixed before we hand back your space.</p></div>
 </div></div></section>
-<section class="alt"><div class="wrap"><h2>Frequently asked questions</h2>{faq_html(FAQ)}</div></section>
+{latest_guides()}<section class="alt"><div class="wrap"><h2>Frequently asked questions</h2>{faq_html(FAQ)}</div></section>
 """ + foot()
 
 PROMO = {
@@ -263,6 +271,31 @@ window.location.href='https://wa.me/{WA}?text='+encodeURIComponent(lines.join('\
 </script>
 """ + foot()
 
+SVC = {x["slug"]: x for x in SERVICES}
+for a in ARTICLES:
+    path = f"guides/{a['slug']}.html"
+    svc = SVC.get(a.get("service", ""), SERVICES[0])
+    art_ld = {"@context": "https://schema.org", "@type": "Article", "headline": a["title"], "description": a["desc"],
+              "datePublished": a["date"], "dateModified": a["date"], "author": {"@type": "Person", "name": "Nasir Mahmood"},
+              "publisher": {"@type": "Organization", "name": BIZ}, "mainEntityOfPage": f"{BASE}/{path}", "image": f"{BASE}/assets/og-image.jpg"}
+    faq = a.get("faq") or []
+    ld = [art_ld] + ([faq_ld(faq)] if faq else [])
+    pages[path] = head(a["title"] + " | Swift International", a["desc"], path, ld[0] if len(ld) == 1 else {"@context": "https://schema.org", "@graph": ld}) + crumbs(f'<a href="{BASE}/guides/">Guides</a> › {escape(a["title"])}') + f"""
+<section><div class="wrap" style="max-width:780px"><h1 style="line-height:1.2">{escape(a['title'])}</h1>
+<p style="color:var(--mut);font-size:14px">By Nasir Mahmood · {a['date']}</p>
+<div class="article">{a['body_html']}</div>
+{('<h2>Frequently asked questions</h2>' + faq_html(faq)) if faq else ''}
+<div class="promo" style="margin-top:32px"><h3 style="margin-top:0">Need help with {escape(svc['name'].lower())}?</h3><p>{svc['short']} We work across Dubai and Abu Dhabi.</p>
+<a class="btn wa" href="{wa_link('Hello, I read your guide \"' + a['title'] + '\" and would like a quote.')}" rel="noopener">WhatsApp for a quote</a> <a class="btn ghost" href="{BASE}/services/{svc['slug']}.html">About this service</a></div>
+</div></section>
+""" + foot()
+if ARTICLES:
+    lst = "".join(f'<div class="card"><h3><a href="{BASE}/guides/{a["slug"]}.html" style="color:inherit;text-decoration:none">{escape(a["title"])}</a></h3><p>{escape(a["desc"])}</p><p style="font-size:13px">{a["date"]}</p><a href="{BASE}/guides/{a["slug"]}.html">Read →</a></div>' for a in ARTICLES)
+    pages["guides/index.html"] = head("Renovation & Maintenance Guides for Dubai and Abu Dhabi | Swift International",
+        "Practical guides on renovation costs, maintenance, snagging and fit-out for homeowners and landlords in Dubai and Abu Dhabi.", "guides/index.html") + crumbs("Guides") + f"""
+<section><div class="wrap"><h1>Renovation &amp; maintenance guides</h1><p class="lead">Practical advice from Nasir Mahmood, interior designer and inspector.</p><div class="grid">{lst}</div></div></section>
+""" + foot()
+
 pages["404.html"] = head("Page not found | Swift International", "Page not found.", "404.html") + \
     f'<section><div class="wrap"><h1>Page not found</h1><p><a href="{BASE}/">Go to the home page</a> or <a href="{wa_link()}">message us on WhatsApp</a>.</p></div></section>' + foot()
 
@@ -278,7 +311,7 @@ if os.path.isdir("assets/img"):
     for f in os.listdir("assets/img"): shutil.copy(f"assets/img/{f}", f"{OUT}/assets/img/{f}")
 urls = [p for p in pages if p != "404.html"]
 open(f"{OUT}/sitemap.xml", "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    "".join(f"<url><loc>{BASE}/{'' if p=='index.html' else p}</loc><lastmod>{TODAY}</lastmod></url>" for p in urls) + "</urlset>\n")
+    "".join(f"<url><loc>{BASE}/{'' if p=='index.html' else p.replace('index.html','')}</loc><lastmod>{TODAY}</lastmod></url>" for p in urls) + "</urlset>\n")
 open(f"{OUT}/robots.txt", "w").write(f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n")
 open(f"{OUT}/.nojekyll", "w").write("")
 if GSC_FILE:
