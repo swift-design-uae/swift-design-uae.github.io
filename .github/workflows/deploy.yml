@@ -1,0 +1,40 @@
+name: Deploy site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch project photos
+        run: |
+          mkdir -p assets/img
+          while read -r name url; do
+            [ -z "$name" ] && continue
+            curl -sSfL "${url}=w1200" -o "assets/img/$name" || echo "failed $name"
+          done < photos.txt
+          ls -la assets/img
+      - name: Build
+        run: python3 build.py https://swift-design-uae.github.io
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
